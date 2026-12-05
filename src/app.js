@@ -1,10 +1,10 @@
 import express from 'express';
 import { callback, parseCallback, secureEqual, TEMPORARY } from './callback.js';
 import { smsCallbacks } from './sms-callbacks.js';
-export function createApp({pool, token='', smsToken=token, serviceCode='', ttl=15, production=false}) {
+export function createApp({pool, token='', smsToken=token, serviceCode='', ttl=15, production=false,smsChatEnabled=false}) {
   if(production && (!token || !serviceCode)) throw new Error('Production requires USSD_CALLBACK_TOKEN and USSD_SERVICE_CODE');
   const app=express(); app.disable('x-powered-by');
-  app.use(smsCallbacks(pool, smsToken));
+  app.use(smsCallbacks(pool, smsToken, smsChatEnabled));
   app.get('/ussd', (req,res)=>{
     res.type('text/plain').set('Cache-Control','no-store')
       .send('Trek Safari USSD endpoint is running. Send a POST request with sessionId, serviceCode, phoneNumber and text. Configure this URL as the Africa\'s Talking USSD callback.');

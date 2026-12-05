@@ -88,9 +88,17 @@ After `npm run migrate`, configure these URLs in your sandbox SMS callback setti
 
 Set `SMS_CALLBACK_TOKEN` in `.env` to use a separate secret; otherwise these endpoints use `USSD_CALLBACK_TOKEN`. With neither token configured they reject requests. Restart the app after changes. For incoming SMS tests, create a two-way SMS shortcode in the sandbox and send to that shortcode from the simulator. A sender name alone does not provide a reply inbox. See the [official SMS callback walkthrough](https://blog.africastalking.com/how-to-send-data-and-receive-reports-using-africas-talking-apis-512720fe4d80).
 
-Incoming fields: `id`, `from`, `text`; optional `to`, `date`. Delivery fields: `id`, `status`; optional `failureReason`. Both endpoints accept form-encoded or JSON payloads and return HTTP 200 `OK` only after persistence succeeds. Database failures return 503 so the provider can retry. Repeated incoming IDs and delivery ID/status pairs are deduplicated. Incoming messages are stored without automatically sending a reply or changing a request.
+Incoming fields: `id`, `from`, `text`; optional `to`, `date`. Delivery fields: `id`, `status`; optional `failureReason`. Both endpoints accept form-encoded or JSON payloads and return HTTP 200 `OK` only after persistence succeeds. Database failures return 503 so the provider can retry. Repeated incoming IDs and delivery ID/status pairs are deduplicated. Incoming messages are stored. With Gemini configured, messages that start with `AI ` also queue an AI reply.
 
 The worker records the outgoing provider `messageId` in `sms_outbox.provider_message_id`. Join that field to `sms_delivery_reports.provider_message_id` to inspect delivery history. Reports are stored independently, including unmatched reports, so they can arrive before the send response is committed. They do not modify tour/order status. `sent_at` means the provider accepted the message; it does not prove delivery. Direct `npm run sms` tests bypass the outbox, so their delivery reports remain unlinked. Apply retention to `sms_inbox` and `sms_delivery_reports` as well as the outbox.
+
+### Gemini chat over SMS
+
+Add `GEMINI_API_KEY` to `.env` using an API key from [Google AI Studio](https://aistudio.google.com/api-keys). The optional `GEMINI_MODEL` defaults to `gemini-3.8-flash`. Run `npm run migrate`, restart the web server, and start or restart `npm run worker`.
+
+In the Africa’s Talking sandbox simulator, send `AI What should I pack for a safari?` to your two-way shortcode. Check the same simulator number’s inbox, then send `AI What about during the rainy season?` to test follow-up context. Each chat text needs the `AI ` prefix. Replies use the existing SMS sender settings.
+
+Gemini receives the question and up to three recent exchanges for the same phone and destination from the prior day. The request does not include phone numbers or webhook credentials as separate fields. Failed Gemini requests retry up to three attempts. Check `sms_chat_jobs` for generation and `sms_outbox` for provider submission.
 
 Example callback test (use a synthetic ID):
 

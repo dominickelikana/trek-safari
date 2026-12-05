@@ -1,8 +1,10 @@
 import { createPool, transaction } from './db.js';
 import { sendSms } from './sms.js';
+import { defaultGeminiModel, processSmsChat } from './sms-chat.js';
 const pool=createPool(process.env.DATABASE_URL);
 const config={url:process.env.AT_SMS_URL,username:process.env.AT_USERNAME,apiKey:process.env.AT_API_KEY,senderId:process.env.AT_SENDER_ID};
 if(!config.url||!config.username||!config.apiKey) throw new Error('Configure AT_SMS_URL, AT_USERNAME, AT_API_KEY before starting worker');
+const chat = { apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || defaultGeminiModel };
 let stopped=false;
 for(const sig of ['SIGINT','SIGTERM']) process.on(sig,()=>{stopped=true;});
 try {
@@ -20,6 +22,10 @@ try {
         console.error('sms_delivery_failed',job.id);
       }
     }); } catch(e) {console.error('sms_worker_failed',e.code || e.name);}
+    if (chat.apiKey && !stopped) {
+      try { found = await processSmsChat(pool, chat) || found; }
+      catch (error) { console.error('sms_chat_worker_failed', error.code || error.name); }
+    }
     if(!found) await new Promise(resolve=>setTimeout(resolve,1000));
   }
 } finally {await pool.end();}

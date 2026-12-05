@@ -1,6 +1,7 @@
 import express from 'express';
 import { secureEqual } from './callback.js';
 import { normalizePhone } from './phone.js';
+import { transaction } from './db.js';
 
 const messageId = value => typeof value === 'string' && /^[\w:.-]{1,200}$/.test(value);
 const optionalText = (value, limit) => value === undefined ||
@@ -33,7 +34,21 @@ export async function saveDeliveryReport(db, event) {
   [event.id, event.status, event.failureReason]);
 }
 
-export function smsCallbacks(pool, token) {
+async function saveChatSms(pool, event) {
+  await transaction(pool, async db => {
+    let result;
+    try {
+      result = await db.query(`INSERT INTO sms_inbox(provider_message_id,phone,destination,message,provider_date)
+        VALUES(?,?,?,?,?)`, [event.id, event.phone, event.to, event.text, event.date]);
+    } catch (error) {
+      if (error.code === 'ER_DUP_ENTRY') return;
+      throw error;
+    }
+    await db.query('INSERT INTO sms_chat_jobs(inbox_id) VALUES(?)', [result.insertId]);
+  });
+}
+
+export function smsCallbacks(pool, token, chatEnabled = false) {
   const router = express.Router();
   const authenticate = (req, res, next) => {
     res.type('text/plain').set('Cache-Control', 'no-store');
@@ -50,7 +65,11 @@ export function smsCallbacks(pool, token) {
       const event = parse(req.body);
       if (!event) return res.status(400).send('Invalid SMS callback.');
       try {
-        await save(pool, event);
+        if (chatEnabled && path === '/sms-incoming' && /^ai\s+\S/i.test(event.text.trim())) {
+          await saveChatSms(pool, event);
+        } else {
+          await save(pool, event);
+        }
         res.status(200).send('OK');
       } catch {
         console.error('sms_callback_save_failed');

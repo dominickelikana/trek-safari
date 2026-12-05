@@ -3,7 +3,7 @@ import { createApp } from './app.js';
 const pool=createPool(process.env.DATABASE_URL);
 const ttl=Number(process.env.SESSION_TTL_MINUTES || 15);
 if(!Number.isInteger(ttl)||ttl<1||ttl>60) throw new Error('SESSION_TTL_MINUTES must be 1-60');
-const app=createApp({pool,token:process.env.USSD_CALLBACK_TOKEN,smsToken:process.env.SMS_CALLBACK_TOKEN || process.env.USSD_CALLBACK_TOKEN,serviceCode:process.env.USSD_SERVICE_CODE,ttl,production:process.env.NODE_ENV==='production'});
+const app=createApp({pool,token:process.env.USSD_CALLBACK_TOKEN,smsToken:process.env.SMS_CALLBACK_TOKEN || process.env.USSD_CALLBACK_TOKEN,serviceCode:process.env.USSD_SERVICE_CODE,ttl,smsChatEnabled:Boolean(process.env.GEMINI_API_KEY),production:process.env.NODE_ENV==='production'});
 const port=Number(process.env.PORT || 3000);
 if(!Number.isInteger(port)||port<0||port>65535) throw new Error('PORT must be an integer from 0 to 65535');
 const server=app.listen(port);
