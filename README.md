@@ -1,0 +1,153 @@
+# Pamoja Fan USSD + Africa's Talking sandbox SMS
+
+Backend only: Express, PostgreSQL and Africa's Talking SMS over HTTPS. The workspace was empty; there were no existing models or frontend to integrate. English and Kiswahili menus support tours, places, products, AFCON information and caller-specific request history.
+
+## Start locally
+
+Use Node.js 22+ and PostgreSQL 14+ with a UTF-8 database.
+
+```sh
+npm install
+cp .env.example .env
+```
+
+Create a database and set `DATABASE_URL` in `.env`. Use your own database credentials. Then:
+
+```sh
+npm run migrate
+npm run dev
+# For a normal server without file watching: npm start
+```
+
+The migration runner applies each numbered SQL migration once, in a transaction. Migration `001_initial.sql` creates the base schema; `002_sms_callbacks.sql` adds incoming messages, delivery report history and outgoing provider message IDs. It creates listings, requests, USSD sessions, an SMS outbox and verified information. No real tours, contacts, products or AFCON fixtures are invented or seeded. An empty database shows useful empty states.
+
+## Local database configured in this workspace
+
+This workspace now has a persistent local PostgreSQL cluster in `.local/postgres`, listening on `127.0.0.1:55433`. Its generated credentials are stored in the ignored `.env`; the password file and database directory are also ignored. Both migrations have been applied. No Africa's Talking credentials were added.
+
+If you restart the computer, start this local database before `npm run dev`:
+
+```sh
+pg_ctl -D .local/postgres -o '-k /tmp -p 55433 -h 127.0.0.1' -l .local/postgres.log start
+npm run dev
+```
+
+Stop the development server with Ctrl+C. To stop the local database:
+
+```sh
+pg_ctl -D .local/postgres stop
+```
+
+## Connect Africa's Talking sandbox
+
+1. Open your [sandbox application](https://account.africastalking.com/apps/sandbox). Generate a sandbox API key and put it in `.env` as `AT_API_KEY`. Keep `AT_USERNAME=sandbox` and `AT_SMS_URL=https://api.sandbox.africastalking.com/version1/messaging`. Keep the key private.
+2. Create a USSD channel under the sandbox USSD menu. Copy its complete service code into `USSD_SERVICE_CODE` in `.env`.
+3. Set `USSD_CALLBACK_TOKEN` to a long random value. Run the app and expose port 3000 using `ngrok http 3000` (install/sign in to ngrok separately).
+4. Set the channel callback URL to `https://<your-tunnel-host>/ussd?token=<your-token>`. Restart after environment changes. Update the callback whenever the tunnel hostname changes. The URL is configured in the dashboard, not in source code. Use URL-safe characters for the token and redact URL query strings from proxy/access logs.
+5. Launch the simulator from the sandbox dashboard, register the test phone number there, and dial the channel's full service code. Sandbox interactions happen in the simulator, not on a real handset.
+6. Configure SMS callbacks as described below. For SMS, start `npm run worker` in a separate terminal. Review the simulator's SMS inbox for the same test number. Leave `AT_SENDER_ID` empty unless you configured an approved sandbox sender.
+
+You can also test only the SMS connection (this sends a message):
+
+```sh
+npm run sms -- "+255712345678" "Pamoja Fan sandbox test"
+```
+
+Use the phone registered in your simulator. A successful command means the provider accepted the SMS, not that a handset received it. `sendSms` in `src/sms.js` is reusable by future backend routes. It validates the provider response and times out after 3 seconds. No unauthenticated public SMS sending route is exposed.
+
+Official setup references: [sandbox and simulator](https://help.africastalking.com/en/articles/1170660-how-do-i-get-started-on-the-africa-s-talking-sandbox), [USSD callback format](https://africastalkingltd.gitbooks.io/mobile-communication-apis/content/python/programmer_level/ussd.html), [SMS API](https://developers.africastalking.com/docs/sms/overview), [official SDK reference](https://github.com/AfricasTalkingLtd/africastalking-node.js/).
+
+## SMS callbacks (based on your reference)
+
+The Pamoja Fan menus and queued SMS sending remain in place. The integration follows your Express reference with form/JSON callback handling and separate outgoing SMS transport. This project uses ES modules, Node's built-in `.env` loading and the HTTPS SMS API directly; the CommonJS/`dotenv`/SDK snippets do not need to be copied into it.
+
+After `npm run migrate`, configure these URLs in your sandbox SMS callback settings:
+
+- Incoming messages: `https://<your-tunnel-host>/sms-incoming?token=<your-token>`
+- Delivery reports: `https://<your-tunnel-host>/sms-delivery?token=<your-token>`
+
+Set `SMS_CALLBACK_TOKEN` in `.env` to use a separate secret; otherwise these endpoints use `USSD_CALLBACK_TOKEN`. With neither token configured they reject requests. Restart the app after changes. For incoming SMS tests, create a two-way SMS shortcode in the sandbox and send to that shortcode from the simulator. A sender name alone does not provide a reply inbox. See the [official SMS callback walkthrough](https://blog.africastalking.com/how-to-send-data-and-receive-reports-using-africas-talking-apis-512720fe4d80).
+
+Incoming fields: `id`, `from`, `text`; optional `to`, `date`. Delivery fields: `id`, `status`; optional `failureReason`. Both endpoints accept form-encoded or JSON payloads and return HTTP 200 `OK` only after persistence succeeds. Database failures return 503 so the provider can retry. Repeated incoming IDs and delivery ID/status pairs are deduplicated. Incoming messages are stored without automatically sending a reply or changing a request.
+
+The worker records the outgoing provider `messageId` in `sms_outbox.provider_message_id`. Join that field to `sms_delivery_reports.provider_message_id` to inspect delivery history. Reports are stored independently, including unmatched reports, so they can arrive before the send response is committed. They do not modify tour/order status. `sent_at` means the provider accepted the message; it does not prove delivery. Direct `npm run sms` tests bypass the outbox, so their delivery reports remain unlinked. Apply retention to `sms_inbox` and `sms_delivery_reports` as well as the outbox.
+
+Example callback test (use a synthetic ID):
+
+```sh
+curl -X POST 'http://localhost:3000/sms-incoming?token=<your-token>' \
+  --data-urlencode 'id=ATXid_local_test' \
+  --data-urlencode 'from=+255712345678' \
+  --data-urlencode 'text=Hello Pamoja Fan'
+```
+
+## Callback contract
+
+Route: `POST /ussd`. Accepts form-encoded data or JSON with string fields `sessionId`, `serviceCode`, `phoneNumber`, `text`. Responses are `text/plain` and begin with `CON` or `END`.
+
+```sh
+curl -X POST 'http://localhost:3000/ussd?token=<your-token>' \
+  --data-urlencode 'sessionId=sandbox-test-1' \
+  --data-urlencode 'serviceCode=<your-service-code>' \
+  --data-urlencode 'phoneNumber=+255712345678' \
+  --data-urlencode 'text='
+```
+
+Sample first response:
+
+```text
+CON Pamoja Fan
+1. English
+2. Kiswahili
+```
+
+Repeat with the same session, phone and code and `text=1` for English. Subsequent calls contain accumulated input, for example `1*1`, `1*1*1`. Every callback appends exactly one answer. Initialize each new session with empty `text`; arbitrary mid-session bootstrapping is rejected. Invalid menu choices redisplay the current menu; they remain part of accumulated input. `0` returns to the previous screen, `9` pages forward and `8` pages backward where displayed. A final confirmation resembles:
+
+```text
+END Request PF-123456ABCDEF: pending. Await confirmation; no payment taken.
+```
+
+PostgreSQL stores language, selected IDs, navigation and cached responses. Retried callbacks return the same response without creating another request or SMS job. Sessions bind to the normalized phone and service code, expire after 15 minutes, and accept at most 80 input components/2048 characters. Restarting the server retains live sessions. Expired sessions must redial with a new session ID. Requests are never looked up by a caller-supplied phone menu input.
+
+## Populate the catalog
+
+Authorized staff currently maintain data through trusted database access; publishing/admin web routes are outside this backend task. Listings start inactive. Publish by setting `active=true` only when the content and contact details are reviewed.
+
+`listings.kind` is `tour`, `place` or `product`. Category values:
+
+- Tours: `food`, `culture`. Tours require `tour_type=self_guided` or `host_led`. Optional `code` enables direct lookup. Add `starts_at` (timestamp with zone), `capacity`, `duration_minutes`, `price_minor`, `currency`, and `owner_phone` when known. Dates display in East Africa Time. Self-guided tours request interest/access; host-led listings request participation. Remaining capacity counts accepted requests only. Pending requests do not reserve capacity.
+- Places: `food`, `accommodation`, `transport`, `attractions`, `operators`. Set `contact_phone` to a valid international phone to offer contact/SMS enquiries.
+- Products: `jerseys`, `souvenirs`, `crafts`, `food`. Include `seller`, `stock`, `price_minor`, `currency`, `owner_phone`. Null stock means availability is confirmed by enquiry. Quantities are 1–999. Monetary values use hundredths of the currency unit (`10000` = `100.00 TZS`). Requests capture the quoted unit price. Price or date changes require redialling and reviewing again.
+
+Use concise names/descriptions and consistent location spelling. Lists have two items per page; selecting a listing shows available details. Phone normalization accepts Tanzanian local format and international numbers. AFCON content comes only from unexpired `information` records with source URL, review time and expiry, maintained by authorized staff. Otherwise the menu directs callers to official sources. Nearby food/transport uses the place catalog and a location picker.
+
+Requests have `pending`, `accepted`, `declined`, `fulfilled` statuses. Staff must verify capacity/stock and contact the visitor before acceptance. Status updates and stock/capacity management require a future authenticated admin integration or trusted database operations; no automatic acceptance, charge or payment occurs. Set `updated_at=now()` when editing records. Active tour requests are unique per phone/tour. Product and service requests deduplicate callback retries; a new session can submit a new enquiry.
+
+## SMS delivery and operations
+
+Request creation and SMS jobs commit together. Only then can `npm run worker` send visitor confirmations and owner/seller notifications. Invalid/missing recipient contacts are skipped. A request remains saved if SMS delivery fails. The worker retries failures up to five times with exponential delays; inspect unsent rows with `attempts>=5` to resolve configuration and retry deliberately. Detail-by-SMS actions enqueue a separate message. SMS jobs are deduplicated, but delivery is **at least once**: a worker crash after provider acceptance and before database commit can result in a repeated SMS.
+
+Database queries have timeouts and bounded page sizes. Database outages return a helpful `END` without SQL/internal details. Run the app and worker as supervised services. Protect the callback through HTTPS and the configured token; do not expose the database. In production `USSD_SERVICE_CODE` and `USSD_CALLBACK_TOKEN` are mandatory. The provider does not supply a verified caller identity to an otherwise public application endpoint; callback protection is required before trusting the phone field. Apply ingress rate limits and provider IP restrictions supported by your hosting setup.
+
+Delete expired `ussd_sessions` periodically using `expires_at`, and apply your retention policy to requests and sent SMS jobs. Avoid logging callback bodies, phone numbers, keys or tokens. For hosted PostgreSQL, configure TLS using your provider's connection string and trusted certificate instructions.
+
+Environment variables: `DATABASE_URL` (required), `PORT` (3000), `USSD_SERVICE_CODE`, `USSD_CALLBACK_TOKEN`, `SMS_CALLBACK_TOKEN` (optional separate SMS webhook token), `NODE_ENV`, `SESSION_TTL_MINUTES` (1–60, default 15), `AT_USERNAME`, `AT_API_KEY`, `AT_SMS_URL`, `AT_SENDER_ID` (optional). See `.env.example`.
+
+## Verification and file map
+
+```sh
+npm run check
+npm test
+TEST_DATABASE_URL=postgresql://<credentials>@localhost/<test-db> npm test
+```
+
+The integration test creates and removes its own schema; use a dedicated UTF-8 test database and a role permitted to create schemas. Without `TEST_DATABASE_URL`, that test is skipped. Tests cover phone/input validation, navigation/language, HTTP error formats, SMS provider failures, persistence, duplicate retries, privacy, stock/capacity, quote changes, transaction rollback, SMS callback persistence/deduplication and delivery correlation.
+
+- `src/app.js`, `src/callback.js`, `src/server.js`: HTTP, callback validation and durable session handling.
+- `src/menu.js`, `src/i18n.js`: navigation and translations.
+- `src/services.js`, `src/phone.js`, `src/db.js`: reusable discovery/request services, normalization and persistence.
+- `src/sms.js`, `src/worker.js`, `src/sms-callbacks.js`, `scripts/send-sms.js`: SMS transport, retry queue, incoming/delivery callbacks and standalone connection test.
+- `migrations/001_initial.sql`, `migrations/002_sms_callbacks.sql`, `scripts/migrate.js`: database setup and SMS callback migration.
+- `test/`: unit, HTTP and real PostgreSQL integration tests.
+
+Remaining external setup: database credentials, sandbox key, USSD channel/service code, public callback URL and simulator test phone. Actual Africa's Talking delivery cannot be verified without that account setup. No frontend was built.
