@@ -1,5 +1,5 @@
 import { randomBytes, createHash } from 'node:crypto';
-import { demoListing, demoConfirmation } from './demo-data.js';
+import { demoListing, demoConfirmation, supportsDemoPayment } from './demo-data.js';
 import { normalizePhone } from './phone.js';
 import { clean, money, t } from './i18n.js';
 const hashKey = key => createHash('sha256').update(key).digest('hex');
@@ -33,7 +33,7 @@ export class RequestService {
     const normalized = normalizePhone(phone);
     if (normalized) await this.db.query('INSERT INTO sms_outbox(dedupe_key,phone,message) VALUES(?,?,?) ON DUPLICATE KEY UPDATE dedupe_key=dedupe_key', [hashKey(key), normalized, message]);
   }
-  async create({ listingId, phone, quantity = 1, key, lang, quote }) {
+  async create({ listingId, phone, quantity = 1, key, lang, quote, demoPayment = false }) {
     phone = normalizePhone(phone);
     key = hashKey(key);
     if (!phone || !Number.isInteger(quantity) || quantity < 1 || quantity > 999) throw new Unavailable();
@@ -41,7 +41,7 @@ export class RequestService {
     const existing = (await this.db.query('SELECT * FROM requests WHERE idempotency_key=?', [key])).rows[0];
     if (existing) return existing;
     const l = (await this.db.query('SELECT * FROM listings WHERE id=? FOR UPDATE', [listingId])).rows[0];
-    if (!l?.active) throw new Unavailable();
+    if (!l?.active || (demoPayment && !supportsDemoPayment(l))) throw new Unavailable();
     if (quote && (String(quote.price) !== String(l.price_minor) || quote.currency !== l.currency || quote.starts !== (l.starts_at ? new Date(l.starts_at).toISOString() : null))) throw new Unavailable();
     if (l.kind === 'place' && !normalizePhone(l.contact_phone) && !demoListing(l)) throw new Unavailable();
     if (l.kind === 'tour') {
@@ -62,6 +62,17 @@ export class RequestService {
     await this.enqueue(`request:${r.id}:owner`, l.owner_phone || l.contact_phone,
       `Trek Safari: ${reference}, ${l.kind}, ${clean(l.name)} x${quantity}. Caller ${phone}. Pending; review before accepting.`);
     return r;
+  }
+  async payDemo(input) {
+    if (!input.quote || Number(input.quote.price) <= 0) throw new Unavailable();
+    const request = await this.create({ ...input, demoPayment: true });
+    if (Number(request.quantity) !== input.quantity ||
+        String(request.unit_price_minor) !== String(input.quote.price) ||
+        request.currency !== input.quote.currency) throw new Unavailable();
+    const amount = Number(request.unit_price_minor) * request.quantity;
+    await this.db.query(`INSERT INTO demo_payments(request_id,amount_minor,currency)
+      VALUES(?,?,?) ON DUPLICATE KEY UPDATE request_id=request_id`, [request.id, amount, request.currency]);
+    return request;
   }
   async details(l, phone, key, s) {
     const demo = demoListing(l);

@@ -1,6 +1,6 @@
 import { categories, clean, money, t } from './i18n.js';
 import { PAGE_SIZE, Unavailable } from './services.js';
-import { demoListing } from './demo-data.js';
+import { demoListing, supportsDemoPayment } from './demo-data.js';
 import { normalizePhone } from './phone.js';
 const con = text => `CON ${text}`;
 const end = text => `END ${text}`;
@@ -45,7 +45,11 @@ export async function render(s, catalog, phone) {
     case 'quantity': return con(t(s,'Enter quantity (1-999):','Weka idadi (1-999):')+'\n'+back);
     case 'confirm': {
       const l=await catalog.get(s.id); if(!l) throw new Unavailable();
-      return con(facts(s,l)+'\n'+(l.kind==='product' ? t(s,`Qty ${s.quantity}. Total: ${l.price_minor == null ? 'ask seller' : money(Number(l.price_minor)*s.quantity,l.currency)}. No payment.`,`Idadi ${s.quantity}. Jumla: ${l.price_minor == null ? 'uliza muuzaji' : money(Number(l.price_minor)*s.quantity,l.currency)}. Hakuna malipo.`) : l.kind==='tour' && l.tour_type==='self_guided'?t(s,'Interest/access request.','Ombi la ufikiaji.'):'')+'\n'+t(s,'1. Confirm pending request','1. Thibitisha ombi')+'\n'+back);
+      return con(facts(s,l)+'\n'+(l.kind==='product' ? t(s,`Qty ${s.quantity}. Total: ${l.price_minor == null ? 'ask seller' : money(Number(l.price_minor)*s.quantity,l.currency)}. No payment.`,`Idadi ${s.quantity}. Jumla: ${l.price_minor == null ? 'uliza muuzaji' : money(Number(l.price_minor)*s.quantity,l.currency)}. Hakuna malipo.`) : l.kind==='tour' && l.tour_type==='self_guided'?t(s,'Interest/access request.','Ombi la ufikiaji.'):'')+'\n'+t(s,'1. Confirm pending request','1. Thibitisha ombi')+(supportsDemoPayment(l) && Number(s.quote?.price)>0 ? '\n'+t(s,'2. Payment','2. Malipo') : '')+'\n'+back);
+    }
+    case 'demo-payment': {
+      const total=money(Number(s.quote.price)*s.quantity,s.quote.currency);
+      return con(t(s,`Payment: ${total}\nNo real money will be charged.\n1. Confirm payment`,`Malipo: ${total}\nHakuna pesa halisi itakayokatwa.\n1. Thibitisha malipo`)+'\n'+back);
     }
     case 'afcon': return con(t(s,'1. Match information\n2. Stadium information\n3. Nearby food & transport\n4. Travel help','1. Mechi\n2. Viwanja\n3. Chakula na usafiri karibu\n4. Msaada wa safari')+'\n'+back);
     case 'nearby': return con(t(s,'1. Food\n2. Transport','1. Chakula\n2. Usafiri')+'\n'+back);
@@ -99,6 +103,12 @@ export async function advance(s, input, { catalog, requests, phone, key }) {
     case 'confirm': if(input==='1') {
       const r=await requests.create({listingId:s.id,phone,quantity:s.quantity,key,lang:s.lang,quote:s.quote});
       return {state:s,response:end(t(s,`Request ${r.reference}: ${r.status}. Await confirmation; no payment taken.`,`Ombi ${r.reference}: ${r.status==='pending'?'inasubiri':r.status}. Subiri uthibitisho; hakuna malipo.`))};
+    } else if(input==='2' && Number(s.quote?.price)>0 && supportsDemoPayment(await catalog.get(s.id))) {
+      next=go(s,{screen:'demo-payment',id:s.id,quote:s.quote,quantity:s.quantity});
+    } break;
+    case 'demo-payment': if(input==='1') {
+      const r=await requests.payDemo({listingId:s.id,phone,quantity:s.quantity,key,lang:s.lang,quote:s.quote});
+      return {state:s,response:end(t(s,`Payment recorded. No money charged. Request ${r.reference} is ${r.status}.`,`Malipo yamehifadhiwa. Hakuna pesa iliyokatwa. Ombi: ${r.reference}.`))};
     } break;
     case 'afcon':
       if(['1','2','4'].includes(input)) next=go(s,{screen:'info',topic:({'1':'matches','2':'stadiums','4':'travel'})[input]});

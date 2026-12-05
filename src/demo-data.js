@@ -84,6 +84,9 @@ export const DEMO_INFORMATION = {
 export function demoListing(listing) {
   return DEMO_LISTINGS.find(item => item.code === listing?.code && item.name === listing?.name);
 }
+export function supportsDemoPayment(listing) {
+  return Boolean(demoListing(listing)) && Number(listing.price_minor) > 0;
+}
 export function demoConfirmation(kind, lang) {
   const messages = {
     tour: { en: 'DEMO: Your tour interest/join request is pending. No real booking or payment.', sw: 'JARIBIO: Ombi lako la ziara linasubiri. Hakuna nafasi au malipo halisi.' },

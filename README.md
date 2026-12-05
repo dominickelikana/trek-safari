@@ -35,6 +35,10 @@ The seed can be run again without duplicating records or replacing existing list
 
 Run `npm run worker` to deliver queued messages through your configured Africa's Talking sandbox. Visitor SMS goes to the caller number from the callback. No fictional phone numbers are hardcoded. Optionally set `DEMO_CONTACT_PHONE` to your own registered simulator number **before the first seed** to test owner/seller notifications too; otherwise those notifications are skipped. The seed does not change contacts on records already inserted. Synthetic test callbacks should not use your live outbox: automated tests use an isolated database and never send SMS.
 
+### Demo payments in USSD
+
+On a priced demo listing, start the request or enquiry and enter a quantity if prompted. On the confirmation screen choose **2. Payment**, then **1. Confirm payment**. The app records the displayed total in `demo_payments` and shows the request reference. It leaves the request pending for staff review, and no money is charged. Free and unpriced listings use the regular confirmation flow.
+
 ## Local MySQL configured in this workspace
 
 MySQL 8.4 runs in the `pamoja-mysql` container at `127.0.0.1:3307`, database `pamoja`. The database persists in the `pamoja-mysql-data` volume. Generated credentials live in ignored `.local/mysql.env`; the application connection is in ignored `.env`. Your Africa's Talking settings are preserved.

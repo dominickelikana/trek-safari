@@ -1,0 +1,7 @@
+CREATE TABLE IF NOT EXISTS demo_payments (
+ request_id BIGINT NOT NULL PRIMARY KEY,
+ amount_minor BIGINT NOT NULL CHECK (amount_minor > 0),
+ currency VARCHAR(3) NOT NULL,
+ created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ FOREIGN KEY (request_id) REFERENCES requests(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
