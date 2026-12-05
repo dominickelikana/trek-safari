@@ -20,5 +20,8 @@
     "express": "^5.2.1",
     "libphonenumber-js": "^1.12.31",
     "mysql2": "^3.26.1"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
   }
 }
