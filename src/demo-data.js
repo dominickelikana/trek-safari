@@ -14,7 +14,7 @@ const place = (code, category, name, location, smsEn, smsSw) => ({
 const product = (code, category, name, location, price, smsEn, smsSw) => ({
   code, kind: 'product', category, name: `Demo ${name}`, location,
   description: 'Sample product for sandbox testing. No real sale.',
-  seller: 'Demo Pamoja Seller', stock: 50, price_minor: price,
+  seller: 'Demo Trek Safari Seller', stock: 50, price_minor: price,
   sms: { en: smsEn, sw: smsSw }
 });
 
@@ -56,8 +56,8 @@ export const DEMO_LISTINGS = [
     'DEMO: Fan Adventures, Zanzibar. Sample tour operator. No real operator has been contacted.',
     'JARIBIO: Fan Adventures, Zanzibar. Mfano wa mwendeshaji ziara. Hakuna kampuni halisi iliyotafutwa.'),
   product('DEMO-JERSEY1','jerseys','Fan Jersey','Dar es Salaam',3500000,
-    'DEMO: Fan Jersey from Demo Pamoja Seller. TZS 35000 each. Sample stock: 50. No real sale or payment.',
-    'JARIBIO: Jezi ya shabiki, Demo Pamoja Seller. TZS 35000 kila moja. Mfano wa bidhaa 50. Hakuna mauzo au malipo halisi.'),
+    'DEMO: Fan Jersey from Demo Trek Safari Seller. TZS 35000 each. Sample stock: 50. No real sale or payment.',
+    'JARIBIO: Jezi ya shabiki, Demo Trek Safari Seller. TZS 35000 kila moja. Mfano wa bidhaa 50. Hakuna mauzo au malipo halisi.'),
   product('DEMO-JERSEY2','jerseys','Away Jersey','Arusha',4000000,
     'DEMO: Away Jersey, TZS 40000 each. Sample product only. No payment.',
     'JARIBIO: Jezi ya ugenini, TZS 40000 kila moja. Bidhaa ya mfano tu. Hakuna malipo.'),
@@ -65,14 +65,14 @@ export const DEMO_LISTINGS = [
     'DEMO: Training Jersey, TZS 25000 each. Sample product only. No payment.',
     'JARIBIO: Jezi ya mazoezi, TZS 25000 kila moja. Bidhaa ya mfano tu. Hakuna malipo.'),
   product('DEMO-SOUVENIR1','souvenirs','Fan Keyring','Dar es Salaam',500000,
-    'DEMO: Fan Keyring, TZS 5000 each. Seller: Demo Pamoja Seller. No real sale or payment.',
-    'JARIBIO: Kishikio cha funguo, TZS 5000 kila moja. Muuzaji: Demo Pamoja Seller. Hakuna mauzo halisi.'),
+    'DEMO: Fan Keyring, TZS 5000 each. Seller: Demo Trek Safari Seller. No real sale or payment.',
+    'JARIBIO: Kishikio cha funguo, TZS 5000 kila moja. Muuzaji: Demo Trek Safari Seller. Hakuna mauzo halisi.'),
   product('DEMO-CRAFT1','crafts','Beaded Bracelet','Arusha',1000000,
-    'DEMO: Beaded Bracelet, TZS 10000 each. Seller: Demo Pamoja Seller. No real sale or payment.',
-    'JARIBIO: Bangili ya shanga, TZS 10000 kila moja. Muuzaji: Demo Pamoja Seller. Hakuna mauzo halisi.'),
+    'DEMO: Beaded Bracelet, TZS 10000 each. Seller: Demo Trek Safari Seller. No real sale or payment.',
+    'JARIBIO: Bangili ya shanga, TZS 10000 kila moja. Muuzaji: Demo Trek Safari Seller. Hakuna mauzo halisi.'),
   product('DEMO-SNACK1','food','Spice Snack Pack','Zanzibar',800000,
-    'DEMO: Spice Snack Pack, TZS 8000 each. Seller: Demo Pamoja Seller. No real sale or payment.',
-    'JARIBIO: Kifurushi cha vitafunwa, TZS 8000 kila moja. Muuzaji: Demo Pamoja Seller. Hakuna mauzo halisi.')
+    'DEMO: Spice Snack Pack, TZS 8000 each. Seller: Demo Trek Safari Seller. No real sale or payment.',
+    'JARIBIO: Kifurushi cha vitafunwa, TZS 8000 kila moja. Muuzaji: Demo Trek Safari Seller. Hakuna mauzo halisi.')
 ];
 
 export const DEMO_INFORMATION = {

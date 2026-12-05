@@ -21,7 +21,7 @@ function facts(s,l) {
 export async function render(s, catalog, phone) {
   const back = backLabel(s);
   switch(s.screen) {
-    case 'language': return con('Pamoja Fan\n1. English\n2. Kiswahili');
+    case 'language': return con('Trek Safari\n1. English\n2. Kiswahili');
     case 'main': return con(t(s,'1. Fan Tours\n2. Places and services\n3. Local products\n4. AFCON information\n5. My requests\n6. Change language','1. Ziara za mashabiki\n2. Maeneo na huduma\n3. Bidhaa za ndani\n4. Taarifa za AFCON\n5. Maombi yangu\n6. Badili lugha'));
     case 'categories': return con([...categories[s.kind].map((r,i)=>`${i+1}. ${r[s.lang==='sw'?2:1]}`), ...(s.kind==='tour' ? [t(s,'3. Browse by location','3. Tafuta kwa eneo'),t(s,'4. Enter tour code','4. Weka msimbo wa ziara')] : []),back].join('\n'));
     case 'filter': return con(t(s,'1. All locations\n2. Select location','1. Maeneo yote\n2. Chagua eneo')+'\n'+back);

@@ -7,7 +7,7 @@ export function createApp({pool, token='', smsToken=token, serviceCode='', ttl=1
   app.use(smsCallbacks(pool, smsToken));
   app.get('/ussd', (req,res)=>{
     res.type('text/plain').set('Cache-Control','no-store')
-      .send('Pamoja Fan USSD endpoint is running. Send a POST request with sessionId, serviceCode, phoneNumber and text. Configure this URL as the Africa\'s Talking USSD callback.');
+      .send('Trek Safari USSD endpoint is running. Send a POST request with sessionId, serviceCode, phoneNumber and text. Configure this URL as the Africa\'s Talking USSD callback.');
   });
   app.post('/ussd', (req,res,next)=>{
     res.type('text/plain').set('Cache-Control','no-store');

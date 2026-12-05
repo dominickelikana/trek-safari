@@ -7,11 +7,11 @@ const app=createApp({pool,token:process.env.USSD_CALLBACK_TOKEN,smsToken:process
 const port=Number(process.env.PORT || 3000);
 if(!Number.isInteger(port)||port<0||port>65535) throw new Error('PORT must be an integer from 0 to 65535');
 const server=app.listen(port);
-server.once('listening',()=>console.log(`Pamoja Fan USSD running on port ${server.address().port}`));
+server.once('listening',()=>console.log(`Trek Safari USSD running on port ${server.address().port}`));
 server.once('error',async error=>{
   console.error(error.code==='EADDRINUSE'
     ? `Port ${port} is already in use. Stop the other server before running npm run dev again.`
-    : `Unable to start Pamoja Fan USSD (${error.code || error.name}).`);
+    : `Unable to start Trek Safari USSD (${error.code || error.name}).`);
   await pool.end();
   process.exitCode=1;
 });

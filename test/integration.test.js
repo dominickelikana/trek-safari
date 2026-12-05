@@ -24,7 +24,7 @@ test('MySQL: callback retries, requests, privacy, capacity, stock and transactio
     await new Promise(r=>server.once('listening',r));
     const root=`http://127.0.0.1:${server.address().port}`;
     const post=async(path,body,token='test-token')=>fetch(`${root}${path}?token=${token}`,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(body)});
-    const incoming={id:'ATXid_incoming',from:'0712345678',to:'12345',text:'Hello Pamoja',date:'2026-12-05 12:00:00'};
+    const incoming={id:'ATXid_incoming',from:'0712345678',to:'12345',text:'Hello Trek Safari',date:'2026-12-05 12:00:00'};
     assert.equal((await post('/sms-incoming',incoming,'wrong-token')).status,403);
     assert.equal((await pool.query('SELECT * FROM sms_inbox')).rowCount,0);
     for(let i=0;i<2;i++) assert.equal((await post('/sms-incoming',incoming)).status,200);

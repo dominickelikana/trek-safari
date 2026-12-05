@@ -1,4 +1,4 @@
-# Pamoja Fan USSD + Africa's Talking sandbox SMS
+# Trek Safari USSD + Africa's Talking sandbox SMS
 
 Backend only: Express, MySQL and Africa's Talking SMS over HTTPS. The workspace was empty; there were no existing models or frontend to integrate. English and Kiswahili menus support tours, places, products, AFCON information and caller-specific request history.
 
@@ -70,7 +70,7 @@ The previous local database is untouched, and its data was backed up in ignored 
 You can also test only the SMS connection (this sends a message):
 
 ```sh
-npm run sms -- "+255712345678" "Pamoja Fan sandbox test"
+npm run sms -- "+255712345678" "Trek Safari sandbox test"
 ```
 
 Use the phone registered in your simulator. A successful command means the provider accepted the SMS, not that a handset received it. `sendSms` in `src/sms.js` is reusable by future backend routes. It validates the provider response and times out after 3 seconds. No unauthenticated public SMS sending route is exposed.
@@ -79,7 +79,7 @@ Official setup references: [sandbox and simulator](https://help.africastalking.c
 
 ## SMS callbacks (based on your reference)
 
-The Pamoja Fan menus and queued SMS sending remain in place. The integration follows your Express reference with form/JSON callback handling and separate outgoing SMS transport. This project uses ES modules, Node's built-in `.env` loading and the HTTPS SMS API directly; the CommonJS/`dotenv`/SDK snippets do not need to be copied into it.
+The Trek Safari menus and queued SMS sending remain in place. The integration follows your Express reference with form/JSON callback handling and separate outgoing SMS transport. This project uses ES modules, Node's built-in `.env` loading and the HTTPS SMS API directly; the CommonJS/`dotenv`/SDK snippets do not need to be copied into it.
 
 After `npm run migrate`, configure these URLs in your sandbox SMS callback settings:
 
@@ -98,7 +98,7 @@ Example callback test (use a synthetic ID):
 curl -X POST 'http://localhost:3000/sms-incoming?token=<your-token>' \
   --data-urlencode 'id=ATXid_local_test' \
   --data-urlencode 'from=+255712345678' \
-  --data-urlencode 'text=Hello Pamoja Fan'
+  --data-urlencode 'text=Hello Trek Safari'
 ```
 
 ## Callback contract
@@ -116,7 +116,7 @@ curl -X POST 'http://localhost:3000/ussd?token=<your-token>' \
 Sample first response:
 
 ```text
-CON Pamoja Fan
+CON Trek Safari
 1. English
 2. Kiswahili
 ```

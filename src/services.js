@@ -57,10 +57,10 @@ export class RequestService {
     const r = (await this.db.query('SELECT * FROM requests WHERE id=?', [inserted.insertId])).rows[0];
     const s = { lang };
     await this.enqueue(`request:${r.id}:visitor`, phone, demoListing(l) ? `${demoConfirmation(l.kind,lang)} Ref: ${reference}. ${clean(l.name)} x${quantity}.` : t(s,
-      `Pamoja Fan: ${reference} pending. ${clean(l.name)} x${quantity}. Await confirmation. No payment taken.`,
-      `Pamoja Fan: ${reference} inasubiri. ${clean(l.name)} x${quantity}. Subiri uthibitisho. Hakuna malipo yaliyofanyika.`));
+      `Trek Safari: ${reference} pending. ${clean(l.name)} x${quantity}. Await confirmation. No payment taken.`,
+      `Trek Safari: ${reference} inasubiri. ${clean(l.name)} x${quantity}. Subiri uthibitisho. Hakuna malipo yaliyofanyika.`));
     await this.enqueue(`request:${r.id}:owner`, l.owner_phone || l.contact_phone,
-      `Pamoja Fan: ${reference}, ${l.kind}, ${clean(l.name)} x${quantity}. Caller ${phone}. Pending; review before accepting.`);
+      `Trek Safari: ${reference}, ${l.kind}, ${clean(l.name)} x${quantity}. Caller ${phone}. Pending; review before accepting.`);
     return r;
   }
   async details(l, phone, key, s) {
