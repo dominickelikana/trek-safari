@@ -14,9 +14,9 @@ try {
       found=true;
       try {
         const recipients=await sendSms(job,config);
-        await db.query('UPDATE sms_outbox SET sent_at=now(),attempts=attempts+1,provider_message_id=$2 WHERE id=$1',[job.id,recipients[0].messageId || null]);
+        await db.query('UPDATE sms_outbox SET sent_at=now(),attempts=attempts+1,provider_message_id=? WHERE id=?',[recipients[0].messageId || null,job.id]);
       } catch {
-        await db.query("UPDATE sms_outbox SET attempts=attempts+1,available_at=now()+interval '30 seconds'*power(2,attempts) WHERE id=$1",[job.id]);
+        await db.query("UPDATE sms_outbox SET available_at=TIMESTAMPADD(SECOND,30*POWER(2,attempts),NOW()),attempts=attempts+1 WHERE id=?",[job.id]);
         console.error('sms_delivery_failed',job.id);
       }
     }); } catch(e) {console.error('sms_worker_failed',e.code || e.name);}

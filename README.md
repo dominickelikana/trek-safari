@@ -1,10 +1,10 @@
 # Pamoja Fan USSD + Africa's Talking sandbox SMS
 
-Backend only: Express, PostgreSQL and Africa's Talking SMS over HTTPS. The workspace was empty; there were no existing models or frontend to integrate. English and Kiswahili menus support tours, places, products, AFCON information and caller-specific request history.
+Backend only: Express, MySQL and Africa's Talking SMS over HTTPS. The workspace was empty; there were no existing models or frontend to integrate. English and Kiswahili menus support tours, places, products, AFCON information and caller-specific request history.
 
 ## Start locally
 
-Use Node.js 22+ and PostgreSQL 14+ with a UTF-8 database.
+Use Node.js 22+ and MySQL 8.4+ with InnoDB and utf8mb4.
 
 ```sh
 npm install
@@ -19,24 +19,30 @@ npm run dev
 # For a normal server without file watching: npm start
 ```
 
-The migration runner applies each numbered SQL migration once, in a transaction. Migration `001_initial.sql` creates the base schema; `002_sms_callbacks.sql` adds incoming messages, delivery report history and outgoing provider message IDs. It creates listings, requests, USSD sessions, an SMS outbox and verified information. No real tours, contacts, products or AFCON fixtures are invented or seeded. An empty database shows useful empty states.
+The migration runner applies each numbered SQL migration once and verifies its checksum. Migration `001_initial.sql` creates the base schema (including outgoing provider IDs); `002_sms_callbacks.sql` adds incoming messages and delivery history. MySQL DDL commits implicitly: migrations use rerunnable table creation statements and a connection-scoped lock, rather than claiming transactional DDL. Add new migrations instead of editing applied files. No real catalog or AFCON data is seeded.
 
-## Local database configured in this workspace
+## Local MySQL configured in this workspace
 
-This workspace now has a persistent local PostgreSQL cluster in `.local/postgres`, listening on `127.0.0.1:55433`. Its generated credentials are stored in the ignored `.env`; the password file and database directory are also ignored. Both migrations have been applied. No Africa's Talking credentials were added.
+MySQL 8.4 runs in the `pamoja-mysql` container at `127.0.0.1:3307`, database `pamoja`. The database persists in the `pamoja-mysql-data` volume. Generated credentials live in ignored `.local/mysql.env`; the application connection is in ignored `.env`. Your Africa's Talking settings are preserved.
 
-If you restart the computer, start this local database before `npm run dev`:
+After restarting the computer:
 
 ```sh
-pg_ctl -D .local/postgres -o '-k /tmp -p 55433 -h 127.0.0.1' -l .local/postgres.log start
+docker start pamoja-mysql
 npm run dev
 ```
 
-Stop the development server with Ctrl+C. To stop the local database:
+Stop the app with Ctrl+C and the database with `docker stop pamoja-mysql`. Use `npm run worker` separately for queued SMS.
 
-```sh
-pg_ctl -D .local/postgres stop
+On another machine, create a MySQL database and user, grant that user privileges on the application database, and configure:
+
+```env
+DATABASE_URL=mysql://pamoja:YOUR_URL_ENCODED_PASSWORD@127.0.0.1:3306/pamoja
 ```
+
+The local MySQL connection uses its trusted RSA public key, copied to `.local/mysql-public-key.pem`. The URL includes `?serverPublicKeyPath=.local/mysql-public-key.pem`. For a hosted database, use `?ssl=true` to enable TLS with certificate verification. Credentials and public-key paths are configured per environment; credentials are never committed.
+
+The previous local database is untouched, and its data was backed up in ignored `.local/pre-mysql-data.json` before switching. It contained only test sessions, with no catalog, requests or SMS jobs. Old sessions should redial; they are not restored into MySQL. For an existing populated deployment, import data with its original IDs and UTC dates before switching traffic; this repository does not automatically migrate production data between engines.
 
 ## Connect Africa's Talking sandbox
 
@@ -107,7 +113,7 @@ Repeat with the same session, phone and code and `text=1` for English. Subsequen
 END Request PF-123456ABCDEF: pending. Await confirmation; no payment taken.
 ```
 
-PostgreSQL stores language, selected IDs, navigation and cached responses. Retried callbacks return the same response without creating another request or SMS job. Sessions bind to the normalized phone and service code, expire after 15 minutes, and accept at most 80 input components/2048 characters. Restarting the server retains live sessions. Expired sessions must redial with a new session ID. Requests are never looked up by a caller-supplied phone menu input.
+MySQL stores language, selected IDs, navigation and cached responses. Retried callbacks return the same response without creating another request or SMS job. Sessions bind to the normalized phone and service code, expire after 15 minutes, and accept at most 80 input components/2048 characters. Restarting the server retains live sessions. Expired sessions must redial with a new session ID. Requests are never looked up by a caller-supplied phone menu input.
 
 ## Populate the catalog
 
@@ -121,7 +127,7 @@ Authorized staff currently maintain data through trusted database access; publis
 
 Use concise names/descriptions and consistent location spelling. Lists have two items per page; selecting a listing shows available details. Phone normalization accepts Tanzanian local format and international numbers. AFCON content comes only from unexpired `information` records with source URL, review time and expiry, maintained by authorized staff. Otherwise the menu directs callers to official sources. Nearby food/transport uses the place catalog and a location picker.
 
-Requests have `pending`, `accepted`, `declined`, `fulfilled` statuses. Staff must verify capacity/stock and contact the visitor before acceptance. Status updates and stock/capacity management require a future authenticated admin integration or trusted database operations; no automatic acceptance, charge or payment occurs. Set `updated_at=now()` when editing records. Active tour requests are unique per phone/tour. Product and service requests deduplicate callback retries; a new session can submit a new enquiry.
+Requests have `pending`, `accepted`, `declined`, `fulfilled` statuses. Staff must verify capacity/stock and contact the visitor before acceptance. Status updates and stock/capacity management require a future authenticated admin integration or trusted database operations; no automatic acceptance, charge or payment occurs. Set `updated_at=now()` when editing records. Active tour requests are unique per phone/tour through a generated nullable column and unique index. Idempotency keys are stored as SHA-256 hashes to keep indexes bounded. Product and service requests deduplicate callback retries; a new session can submit a new enquiry.
 
 ## SMS delivery and operations
 
@@ -129,7 +135,7 @@ Request creation and SMS jobs commit together. Only then can `npm run worker` se
 
 Database queries have timeouts and bounded page sizes. Database outages return a helpful `END` without SQL/internal details. Run the app and worker as supervised services. Protect the callback through HTTPS and the configured token; do not expose the database. In production `USSD_SERVICE_CODE` and `USSD_CALLBACK_TOKEN` are mandatory. The provider does not supply a verified caller identity to an otherwise public application endpoint; callback protection is required before trusting the phone field. Apply ingress rate limits and provider IP restrictions supported by your hosting setup.
 
-Delete expired `ussd_sessions` periodically using `expires_at`, and apply your retention policy to requests and sent SMS jobs. Avoid logging callback bodies, phone numbers, keys or tokens. For hosted PostgreSQL, configure TLS using your provider's connection string and trusted certificate instructions.
+Delete expired `ussd_sessions` periodically using `expires_at`, and apply your retention policy to requests and sent SMS jobs. Avoid logging callback bodies, phone numbers, keys or tokens. For hosted MySQL, enable TLS with `?ssl=true` and follow your provider's certificate instructions.
 
 Environment variables: `DATABASE_URL` (required), `PORT` (3000), `USSD_SERVICE_CODE`, `USSD_CALLBACK_TOKEN`, `SMS_CALLBACK_TOKEN` (optional separate SMS webhook token), `NODE_ENV`, `SESSION_TTL_MINUTES` (1–60, default 15), `AT_USERNAME`, `AT_API_KEY`, `AT_SMS_URL`, `AT_SENDER_ID` (optional). See `.env.example`.
 
@@ -138,16 +144,16 @@ Environment variables: `DATABASE_URL` (required), `PORT` (3000), `USSD_SERVICE_C
 ```sh
 npm run check
 npm test
-TEST_DATABASE_URL=postgresql://<credentials>@localhost/<test-db> npm test
+TEST_DATABASE_URL='mysql://<test-user>:<password>@localhost/mysql?ssl=true' npm test
 ```
 
-The integration test creates and removes its own schema; use a dedicated UTF-8 test database and a role permitted to create schemas. Without `TEST_DATABASE_URL`, that test is skipped. Tests cover phone/input validation, navigation/language, HTTP error formats, SMS provider failures, persistence, duplicate retries, privacy, stock/capacity, quote changes, transaction rollback, SMS callback persistence/deduplication and delivery correlation.
+The integration test creates and removes its own isolated database; use a dedicated MySQL test server and a test account permitted to create/drop databases. Test data and outgoing jobs stay in that isolated database; no SMS is sent. Without `TEST_DATABASE_URL`, that test is skipped. Tests cover phone/input validation, navigation/language, HTTP error formats, SMS provider failures, persistence, duplicate retries, privacy, stock/capacity, quote changes, transaction rollback, SMS callback persistence/deduplication and delivery correlation.
 
 - `src/app.js`, `src/callback.js`, `src/server.js`: HTTP, callback validation and durable session handling.
 - `src/menu.js`, `src/i18n.js`: navigation and translations.
 - `src/services.js`, `src/phone.js`, `src/db.js`: reusable discovery/request services, normalization and persistence.
 - `src/sms.js`, `src/worker.js`, `src/sms-callbacks.js`, `scripts/send-sms.js`: SMS transport, retry queue, incoming/delivery callbacks and standalone connection test.
 - `migrations/001_initial.sql`, `migrations/002_sms_callbacks.sql`, `scripts/migrate.js`: database setup and SMS callback migration.
-- `test/`: unit, HTTP and real PostgreSQL integration tests.
+- `test/`: unit, HTTP and real MySQL integration tests.
 
 Remaining external setup: database credentials, sandbox key, USSD channel/service code, public callback URL and simulator test phone. Actual Africa's Talking delivery cannot be verified without that account setup. No frontend was built.

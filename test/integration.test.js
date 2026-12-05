@@ -1,20 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { migrate } from '../scripts/migrate.js';
 import { createPool, transaction } from '../src/db.js';
 import { callback } from '../src/callback.js';
 import { createApp } from '../src/app.js';
 import { RequestService, Unavailable } from '../src/services.js';
 
-test('PostgreSQL: callback retries, requests, privacy, capacity, stock and transactional SMS', {skip:!process.env.TEST_DATABASE_URL},async()=>{
-  const pool=createPool(process.env.TEST_DATABASE_URL), schema='test_'+randomUUID().replaceAll('-','');
-  pool.options.options += ` -c search_path=${schema}`;
-  await pool.query(`CREATE SCHEMA ${schema}`);
+test('MySQL: callback retries, requests, privacy, capacity, stock and transactional SMS', {skip:!process.env.TEST_DATABASE_URL},async()=>{
+  const schema='test_'+randomUUID().replaceAll('-','');
+  const admin=createPool(process.env.TEST_DATABASE_URL);
+  await admin.query(`CREATE DATABASE ${schema} CHARACTER SET utf8mb4 COLLATE utf8mb4_bin`);
+  const url=new URL(process.env.TEST_DATABASE_URL);url.pathname='/'+schema;
+  const pool=createPool(url.href);
   let server;
   try {
-    await pool.query(await readFile(new URL('../migrations/001_initial.sql',import.meta.url),'utf8'));
-    await pool.query(await readFile(new URL('../migrations/002_sms_callbacks.sql',import.meta.url),'utf8'));
+    await migrate(pool);
+    await migrate(pool); // Re-running migrations is safe.
     server=createApp({pool,token:'test-token'}).listen(0,'127.0.0.1');
     await new Promise(r=>server.once('listening',r));
     const root=`http://127.0.0.1:${server.address().port}`;
@@ -30,11 +32,13 @@ test('PostgreSQL: callback retries, requests, privacy, capacity, stock and trans
     for(let i=0;i<2;i++) assert.equal((await post('/sms-delivery',report)).status,200);
     assert.equal((await pool.query('SELECT * FROM sms_delivery_reports')).rowCount,1);
     // Delivery may precede the provider response; correlation still works later.
-    await pool.query("INSERT INTO sms_outbox(dedupe_key,phone,message,provider_message_id,sent_at) VALUES('test-sent','+255712345678','test',$1,now())",[report.id]);
+    await pool.query("INSERT INTO sms_outbox(dedupe_key,phone,message,provider_message_id,sent_at) VALUES('test-sent','+255712345678','test',?,now())",[report.id]);
     assert.equal((await pool.query('SELECT * FROM sms_outbox o JOIN sms_delivery_reports d ON o.provider_message_id=d.provider_message_id')).rowCount,1);
     await pool.query('DELETE FROM sms_outbox');
-    const tour=(await pool.query("INSERT INTO listings(kind,category,name,location,active,tour_type,capacity,owner_phone,price_minor) VALUES('tour','food','Test Walk','Dar',true,'self_guided',1,'+255713345678',10000) RETURNING *")).rows[0];
-    const product=(await pool.query("INSERT INTO listings(kind,category,name,location,active,stock,price_minor,seller) VALUES('product','jerseys','Test Jersey','Dar',true,3,20000,'Test Seller') RETURNING *")).rows[0];
+    const tourInsert=await pool.query("INSERT INTO listings(kind,category,name,location,active,tour_type,capacity,owner_phone,price_minor) VALUES('tour','food','Test Walk','Dar',true,'self_guided',1,'+255713345678',10000) ");
+    const tour=(await pool.query('SELECT * FROM listings WHERE id=?',[tourInsert.insertId])).rows[0];
+    const productInsert=await pool.query("INSERT INTO listings(kind,category,name,location,active,stock,price_minor,seller) VALUES('product','jerseys','Test Jersey','Dar',true,3,20000,'Test Seller') ");
+    const product=(await pool.query('SELECT * FROM listings WHERE id=?',[productInsert.insertId])).rows[0];
     const phone='+255712345678';
     let sid=randomUUID(),text='';
     const step=async input=>{if(input!==undefined) text=text?text+'*'+input:input;return callback(pool,{sessionId:sid,phone,serviceCode:'*123#',text});};
@@ -61,7 +65,7 @@ test('PostgreSQL: callback retries, requests, privacy, capacity, stock and trans
       if(text==='1*5') assert.match(response,/No requests/);
     }
     assert.match(await callback(pool,{sessionId:otherSession,phone,serviceCode:'*123#',text:''}),/^END Session expired/);
-    await pool.query('UPDATE ussd_sessions SET expires_at=now()-interval \'1 minute\'');
+    await pool.query('UPDATE ussd_sessions SET expires_at=TIMESTAMPADD(MINUTE,-1,NOW())');
     assert.match(await step(),/^END Session expired/);
     // Exercise product quantity/review and service enquiry through the actual callback engine.
     sid=randomUUID();text='';await step();await step('2');await step('3');await step('1');await step('1');
@@ -74,12 +78,12 @@ test('PostgreSQL: callback retries, requests, privacy, capacity, stock and trans
     assert.match(await step('1'),/^END.*PF-/);
     assert.equal((await pool.query("SELECT * FROM requests WHERE request_type='place'")).rowCount,1);
     // Pagination keeps selection IDs stable and invalid inputs do not skip screens.
-    for(let i=0;i<3;i++) await pool.query("INSERT INTO listings(kind,category,name,location,active,tour_type) VALUES('tour','food',$1,'Dar',true,'self_guided')",['Extra '+i]);
+    for(let i=0;i<3;i++) await pool.query("INSERT INTO listings(kind,category,name,location,active,tour_type) VALUES('tour','food',?,'Dar',true,'self_guided')",['Extra '+i]);
     sid=randomUUID();text='';await step();await step('1');await step('1');
     assert.match(await step('1'),/9. Next/);assert.match(await step('99'),/9. Next/);
     assert.match(await step('9'),/8. Previous/);assert.match(await step('8'),/Test Walk/);
     const before=(await pool.query('SELECT * FROM sms_outbox')).rowCount;
     await assert.rejects(transaction(pool,async db=>{await new RequestService(db).create({listingId:product.id,phone,lang:'en',quantity:1,key:randomUUID()});throw new Error('rollback');}));
     assert.equal((await pool.query('SELECT * FROM sms_outbox')).rowCount,before);
-  } finally {if(server) await new Promise(resolve=>server.close(resolve));await pool.query(`DROP SCHEMA ${schema} CASCADE`);await pool.end();}
+  } finally {if(server) await new Promise(resolve=>server.close(resolve));await pool.end();await admin.query(`DROP DATABASE ${schema}`);await admin.end();}
 });

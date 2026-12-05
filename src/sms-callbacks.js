@@ -23,13 +23,13 @@ export function parseDeliveryReport(body) {
 
 export async function saveIncomingSms(db, event) {
   await db.query(`INSERT INTO sms_inbox(provider_message_id,phone,destination,message,provider_date)
-    VALUES($1,$2,$3,$4,$5) ON CONFLICT(provider_message_id) DO NOTHING`,
+    VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE provider_message_id=provider_message_id`,
   [event.id, event.phone, event.to, event.text, event.date]);
 }
 
 export async function saveDeliveryReport(db, event) {
   await db.query(`INSERT INTO sms_delivery_reports(provider_message_id,status,failure_reason)
-    VALUES($1,$2,$3) ON CONFLICT(provider_message_id,status) DO NOTHING`,
+    VALUES(?,?,?) ON DUPLICATE KEY UPDATE provider_message_id=provider_message_id`,
   [event.id, event.status, event.failureReason]);
 }
 

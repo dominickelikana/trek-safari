@@ -1,71 +1,79 @@
-CREATE TABLE listings (
- id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
- kind text NOT NULL CHECK (kind IN ('tour','place','product')),
- category text NOT NULL,
- code text UNIQUE,
- name varchar(100) NOT NULL,
- description varchar(300) NOT NULL DEFAULT '',
- location varchar(80) NOT NULL,
- active boolean NOT NULL DEFAULT false,
- tour_type text CHECK (tour_type IN ('self_guided','host_led')),
- starts_at timestamptz,
- capacity integer CHECK (capacity >= 0),
- duration_minutes integer CHECK (duration_minutes > 0),
- price_minor bigint CHECK (price_minor BETWEEN 0 AND 1000000000000),
- currency varchar(3) NOT NULL DEFAULT 'TZS',
- seller varchar(100),
- stock integer CHECK (stock >= 0),
- contact_phone varchar(20),
- owner_phone varchar(20),
- created_at timestamptz NOT NULL DEFAULT now(),
- updated_at timestamptz NOT NULL DEFAULT now(),
- CHECK (kind <> 'tour' OR tour_type IS NOT NULL)
-);
-CREATE INDEX listings_discovery ON listings(kind, category, location, id) WHERE active;
-CREATE TABLE requests (
- id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
- reference varchar(24) NOT NULL UNIQUE,
- request_type text NOT NULL CHECK (request_type IN ('tour','place','product')),
- phone varchar(20) NOT NULL,
- listing_id bigint NOT NULL REFERENCES listings(id),
- quantity integer NOT NULL DEFAULT 1 CHECK (quantity BETWEEN 1 AND 999),
- status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','declined','fulfilled')),
- language text NOT NULL CHECK (language IN ('en','sw')),
- unit_price_minor bigint,
- currency varchar(3) NOT NULL,
- idempotency_key text NOT NULL UNIQUE,
- created_at timestamptz NOT NULL DEFAULT now(),
- updated_at timestamptz NOT NULL DEFAULT now()
-);
-CREATE UNIQUE INDEX one_active_tour_request ON requests(phone, listing_id) WHERE request_type='tour' AND status IN ('pending','accepted');
-CREATE INDEX caller_requests ON requests(phone, id DESC);
-CREATE TABLE ussd_sessions (
- session_id varchar(128) PRIMARY KEY,
- phone varchar(20) NOT NULL,
- service_code varchar(64) NOT NULL,
- state jsonb NOT NULL DEFAULT '{"screen":"language","lang":"en"}',
- last_text text,
- responses jsonb NOT NULL DEFAULT '{}',
- expires_at timestamptz NOT NULL,
- created_at timestamptz NOT NULL DEFAULT now()
-);
-CREATE INDEX session_expiry ON ussd_sessions(expires_at);
-CREATE TABLE sms_outbox (
- id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
- dedupe_key text UNIQUE NOT NULL,
- phone varchar(20) NOT NULL,
- message text NOT NULL,
- attempts integer NOT NULL DEFAULT 0,
- available_at timestamptz NOT NULL DEFAULT now(),
- sent_at timestamptz,
- created_at timestamptz NOT NULL DEFAULT now()
-);
-CREATE INDEX sms_pending ON sms_outbox(available_at, id) WHERE sent_at IS NULL AND attempts < 5;
--- Only publish AFCON entries reviewed by an authorized editor; no fixtures are seeded.
-CREATE TABLE information (
- topic text PRIMARY KEY CHECK (topic IN ('matches','stadiums','travel')),
- content varchar(900) NOT NULL,
- source_url text NOT NULL,
- verified_at timestamptz NOT NULL,
- valid_until timestamptz NOT NULL
-);
+CREATE TABLE IF NOT EXISTS listings (
+ id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ kind VARCHAR(16) NOT NULL CHECK (kind IN ('tour','place','product')),
+ category VARCHAR(32) NOT NULL,
+ code VARCHAR(32) UNIQUE,
+ name VARCHAR(100) NOT NULL,
+ description VARCHAR(300) NOT NULL DEFAULT '',
+ location VARCHAR(80) NOT NULL,
+ active BOOLEAN NOT NULL DEFAULT FALSE,
+ tour_type VARCHAR(16) CHECK (tour_type IN ('self_guided','host_led')),
+ starts_at DATETIME(3),
+ capacity INT CHECK (capacity >= 0),
+ duration_minutes INT CHECK (duration_minutes > 0),
+ price_minor BIGINT CHECK (price_minor BETWEEN 0 AND 1000000000000),
+ currency VARCHAR(3) NOT NULL DEFAULT 'TZS',
+ seller VARCHAR(100),
+ stock INT CHECK (stock >= 0),
+ contact_phone VARCHAR(20),
+ owner_phone VARCHAR(20),
+ created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ CHECK (kind <> 'tour' OR tour_type IS NOT NULL),
+ INDEX listings_discovery (active, kind, category, location, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS requests (
+ id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ reference VARCHAR(24) NOT NULL UNIQUE,
+ request_type VARCHAR(16) NOT NULL CHECK (request_type IN ('tour','place','product')),
+ phone VARCHAR(20) NOT NULL,
+ listing_id BIGINT NOT NULL,
+ quantity INT NOT NULL DEFAULT 1 CHECK (quantity BETWEEN 1 AND 999),
+ status VARCHAR(16) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','declined','fulfilled')),
+ language VARCHAR(2) NOT NULL CHECK (language IN ('en','sw')),
+ unit_price_minor BIGINT,
+ currency VARCHAR(3) NOT NULL,
+ idempotency_key CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+ active_tour_listing_id BIGINT GENERATED ALWAYS AS
+   (CASE WHEN request_type='tour' AND status IN ('pending','accepted') THEN listing_id ELSE NULL END) STORED,
+ created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ FOREIGN KEY (listing_id) REFERENCES listings(id),
+ UNIQUE KEY one_active_tour_request (phone, active_tour_listing_id),
+ INDEX caller_requests (phone, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS ussd_sessions (
+ session_id VARCHAR(128) NOT NULL PRIMARY KEY,
+ phone VARCHAR(20) NOT NULL,
+ service_code VARCHAR(64) NOT NULL,
+ state JSON NOT NULL,
+ last_text TEXT,
+ responses JSON NOT NULL,
+ expires_at DATETIME(3) NOT NULL,
+ created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ INDEX session_expiry (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS sms_outbox (
+ id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ dedupe_key CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+ phone VARCHAR(20) NOT NULL,
+ message TEXT NOT NULL,
+ attempts INT NOT NULL DEFAULT 0,
+ available_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ sent_at DATETIME(3),
+ provider_message_id VARCHAR(200),
+ created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ INDEX sms_pending (sent_at, available_at, id),
+ INDEX sms_provider_id (provider_message_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS information (
+ topic VARCHAR(16) NOT NULL PRIMARY KEY CHECK (topic IN ('matches','stadiums','travel')),
+ content VARCHAR(900) NOT NULL,
+ source_url TEXT NOT NULL,
+ verified_at DATETIME(3) NOT NULL,
+ valid_until DATETIME(3) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

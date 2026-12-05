@@ -15,9 +15,11 @@ export function parseCallback(body, serviceCode) {
 }
 export async function callback(pool, c, ttl=15) {
   try { return await transaction(pool,async db=>{
-    await db.query(`INSERT INTO ussd_sessions(session_id,phone,service_code,expires_at) VALUES($1,$2,$3,now()+$4*interval '1 minute') ON CONFLICT DO NOTHING`,[c.sessionId,c.phone,c.serviceCode,ttl]);
-    const row=(await db.query('SELECT *, expires_at>now() AS valid FROM ussd_sessions WHERE session_id=$1 FOR UPDATE',[c.sessionId])).rows[0];
-    if(row.phone!==c.phone || row.service_code!==c.serviceCode || !row.valid) return 'END Session expired. Please dial again.';
+    await db.query(`INSERT INTO ussd_sessions(session_id,phone,service_code,state,responses,expires_at) VALUES(?,?,?,?,?,TIMESTAMPADD(MINUTE,?,NOW())) ON DUPLICATE KEY UPDATE session_id=session_id`,[c.sessionId,c.phone,c.serviceCode,JSON.stringify({screen:'language',lang:'en'}),'{}',ttl]);
+    const row=(await db.query('SELECT *, expires_at>now() AS valid FROM ussd_sessions WHERE session_id=? FOR UPDATE',[c.sessionId])).rows[0];
+    row.state = typeof row.state === 'string' ? JSON.parse(row.state) : row.state;
+    row.responses = typeof row.responses === 'string' ? JSON.parse(row.responses) : row.responses;
+    if(row.phone!==c.phone || row.service_code!==c.serviceCode || Number(row.valid)!==1) return 'END Session expired. Please dial again.';
     if(Object.hasOwn(row.responses,c.text)) return row.responses[c.text];
     if(row.last_text!==null && row.responses[row.last_text]?.startsWith('END')) return row.responses[row.last_text];
     const catalog=new CatalogService(db), requests=new RequestService(db);
@@ -31,7 +33,7 @@ export async function callback(pool, c, ttl=15) {
       const input=c.text.slice(prefix.length).trim();
       ({state,response}=await advance(state,input,{catalog,requests,phone:c.phone,key:`${c.sessionId}:${c.text}`}));
     }
-    await db.query('UPDATE ussd_sessions SET state=$2,last_text=$3,responses=responses||$4::jsonb WHERE session_id=$1',[c.sessionId,state,c.text,JSON.stringify({[c.text]:response})]);
+    await db.query('UPDATE ussd_sessions SET state=?,last_text=?,responses=? WHERE session_id=?',[JSON.stringify(state),c.text,JSON.stringify({...row.responses,[c.text]:response}),c.sessionId]);
     return response;
   }); } catch(e) {
     if(e instanceof Unavailable) return 'END Listing changed or unavailable. Please dial again to review.';

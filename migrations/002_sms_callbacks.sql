@@ -1,23 +1,18 @@
-ALTER TABLE sms_outbox ADD COLUMN provider_message_id varchar(200);
-CREATE INDEX sms_provider_id ON sms_outbox(provider_message_id) WHERE provider_message_id IS NOT NULL;
+CREATE TABLE IF NOT EXISTS sms_inbox (
+ id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ provider_message_id VARCHAR(200) NOT NULL UNIQUE,
+ phone VARCHAR(20) NOT NULL,
+ destination VARCHAR(64),
+ message VARCHAR(5000) NOT NULL,
+ provider_date VARCHAR(64),
+ received_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
-CREATE TABLE sms_inbox (
- id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
- provider_message_id varchar(200) NOT NULL UNIQUE,
- phone varchar(20) NOT NULL,
- destination varchar(64),
- message varchar(5000) NOT NULL,
- provider_date varchar(64),
- received_at timestamptz NOT NULL DEFAULT now()
-);
-
--- Reports can arrive before the sending worker saves the provider message ID.
--- Keep them independently so correlation works regardless of arrival order.
-CREATE TABLE sms_delivery_reports (
- id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
- provider_message_id varchar(200) NOT NULL,
- status varchar(64) NOT NULL,
- failure_reason varchar(160),
- received_at timestamptz NOT NULL DEFAULT now(),
- UNIQUE(provider_message_id, status)
-);
+CREATE TABLE IF NOT EXISTS sms_delivery_reports (
+ id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ provider_message_id VARCHAR(200) NOT NULL,
+ status VARCHAR(64) NOT NULL,
+ failure_reason VARCHAR(160),
+ received_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ UNIQUE KEY delivery_event (provider_message_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
