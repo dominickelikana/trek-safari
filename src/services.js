@@ -1,4 +1,5 @@
 import { randomBytes, createHash } from 'node:crypto';
+import { demoListing, demoConfirmation } from './demo-data.js';
 import { normalizePhone } from './phone.js';
 import { clean, money, t } from './i18n.js';
 const hashKey = key => createHash('sha256').update(key).digest('hex');
@@ -42,7 +43,7 @@ export class RequestService {
     const l = (await this.db.query('SELECT * FROM listings WHERE id=? FOR UPDATE', [listingId])).rows[0];
     if (!l?.active) throw new Unavailable();
     if (quote && (String(quote.price) !== String(l.price_minor) || quote.currency !== l.currency || quote.starts !== (l.starts_at ? new Date(l.starts_at).toISOString() : null))) throw new Unavailable();
-    if (l.kind === 'place' && !normalizePhone(l.contact_phone)) throw new Unavailable();
+    if (l.kind === 'place' && !normalizePhone(l.contact_phone) && !demoListing(l)) throw new Unavailable();
     if (l.kind === 'tour') {
       const duplicate = (await this.db.query("SELECT * FROM requests WHERE phone=? AND listing_id=? AND status IN ('pending','accepted')", [phone, l.id])).rows[0];
       if (duplicate) return duplicate;
@@ -55,7 +56,7 @@ export class RequestService {
       VALUES(?,?,?,?,?,?,?,?,?)`, [reference,l.kind,phone,l.id,quantity,lang,l.price_minor,l.currency,key]);
     const r = (await this.db.query('SELECT * FROM requests WHERE id=?', [inserted.insertId])).rows[0];
     const s = { lang };
-    await this.enqueue(`request:${r.id}:visitor`, phone, t(s,
+    await this.enqueue(`request:${r.id}:visitor`, phone, demoListing(l) ? `${demoConfirmation(l.kind,lang)} Ref: ${reference}. ${clean(l.name)} x${quantity}.` : t(s,
       `Pamoja Fan: ${reference} pending. ${clean(l.name)} x${quantity}. Await confirmation. No payment taken.`,
       `Pamoja Fan: ${reference} inasubiri. ${clean(l.name)} x${quantity}. Subiri uthibitisho. Hakuna malipo yaliyofanyika.`));
     await this.enqueue(`request:${r.id}:owner`, l.owner_phone || l.contact_phone,
@@ -63,7 +64,8 @@ export class RequestService {
     return r;
   }
   async details(l, phone, key, s) {
-    await this.enqueue(key, phone, `${clean(l.name,100)}. ${clean(l.description,300)}. ${clean(l.location)}. ${l.tour_type || ''} ${l.starts_at ? new Date(l.starts_at).toISOString() : ''} ${money(l.price_minor,l.currency)} ${normalizePhone(l.contact_phone) || ''}`);
+    const demo = demoListing(l);
+    await this.enqueue(key, phone, demo ? demo.sms[s.lang === 'sw' ? 'sw' : 'en'] : `${clean(l.name,100)}. ${clean(l.description,300)}. ${clean(l.location)}. ${l.tour_type || ''} ${l.starts_at ? new Date(l.starts_at).toISOString() : ''} ${money(l.price_minor,l.currency)} ${normalizePhone(l.contact_phone) || ''}`);
     return t(s, 'SMS details queued.', 'Maelezo yatafika kwa SMS.');
   }
 }

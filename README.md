@@ -21,6 +21,20 @@ npm run dev
 
 The migration runner applies each numbered SQL migration once and verifies its checksum. Migration `001_initial.sql` creates the base schema (including outgoing provider IDs); `002_sms_callbacks.sql` adds incoming messages and delivery history. MySQL DDL commits implicitly: migrations use rerunnable table creation statements and a connection-scoped lock, rather than claiming transactional DDL. Add new migrations instead of editing applied files. No real catalog or AFCON data is seeded.
 
+## Hardcoded sandbox data
+
+Run this once to populate all menus with fixed examples:
+
+```sh
+npm run seed:demo
+```
+
+The hardcoded data is in `src/demo-data.js`: 5 fan tours, 7 places/services, 6 products, AFCON placeholder messages, and fixed English/Kiswahili SMS text. Listings have a `Demo` name and `DEMO-` code. The sample host-led dates, prices, stock and capacity are fictional test values. No real fixtures or confirmed stadiums are supplied. MySQL still stores sessions, requests and queued SMS; the seed provides ready-made catalog records.
+
+The seed can be run again without duplicating records or replacing existing listings/AFCON content. A new session can use tour code `DEMO-FOOD1`. In English, choose Fan Tours → Enter tour code → `DEMO-FOOD1` → `2. Details by SMS`. Confirming a request queues a fixed demo confirmation with its actual reference. Products and demo places also offer `2. Details by SMS`. Demo service enquiries work without a real business contact.
+
+Run `npm run worker` to deliver queued messages through your configured Africa's Talking sandbox. Visitor SMS goes to the caller number from the callback. No fictional phone numbers are hardcoded. Optionally set `DEMO_CONTACT_PHONE` to your own registered simulator number **before the first seed** to test owner/seller notifications too; otherwise those notifications are skipped. The seed does not change contacts on records already inserted. Synthetic test callbacks should not use your live outbox: automated tests use an isolated database and never send SMS.
+
 ## Local MySQL configured in this workspace
 
 MySQL 8.4 runs in the `pamoja-mysql` container at `127.0.0.1:3307`, database `pamoja`. The database persists in the `pamoja-mysql-data` volume. Generated credentials live in ignored `.local/mysql.env`; the application connection is in ignored `.env`. Your Africa's Talking settings are preserved.
@@ -137,7 +151,7 @@ Database queries have timeouts and bounded page sizes. Database outages return a
 
 Delete expired `ussd_sessions` periodically using `expires_at`, and apply your retention policy to requests and sent SMS jobs. Avoid logging callback bodies, phone numbers, keys or tokens. For hosted MySQL, enable TLS with `?ssl=true` and follow your provider's certificate instructions.
 
-Environment variables: `DATABASE_URL` (required), `PORT` (3000), `USSD_SERVICE_CODE`, `USSD_CALLBACK_TOKEN`, `SMS_CALLBACK_TOKEN` (optional separate SMS webhook token), `NODE_ENV`, `SESSION_TTL_MINUTES` (1–60, default 15), `AT_USERNAME`, `AT_API_KEY`, `AT_SMS_URL`, `AT_SENDER_ID` (optional). See `.env.example`.
+Environment variables: `DATABASE_URL` (required), `PORT` (3000), `USSD_SERVICE_CODE`, `USSD_CALLBACK_TOKEN`, `SMS_CALLBACK_TOKEN` (optional separate SMS webhook token), `NODE_ENV`, `SESSION_TTL_MINUTES` (1–60, default 15), `AT_USERNAME`, `AT_API_KEY`, `AT_SMS_URL`, `AT_SENDER_ID` (optional), `DEMO_CONTACT_PHONE` (optional simulator recipient for seeded business contacts). See `.env.example`.
 
 ## Verification and file map
 
@@ -151,6 +165,7 @@ The integration test creates and removes its own isolated database; use a dedica
 
 - `src/app.js`, `src/callback.js`, `src/server.js`: HTTP, callback validation and durable session handling.
 - `src/menu.js`, `src/i18n.js`: navigation and translations.
+- `src/demo-data.js`, `scripts/seed-demo.js`: hardcoded sandbox listings, messages and idempotent seeding.
 - `src/services.js`, `src/phone.js`, `src/db.js`: reusable discovery/request services, normalization and persistence.
 - `src/sms.js`, `src/worker.js`, `src/sms-callbacks.js`, `scripts/send-sms.js`: SMS transport, retry queue, incoming/delivery callbacks and standalone connection test.
 - `migrations/001_initial.sql`, `migrations/002_sms_callbacks.sql`, `scripts/migrate.js`: database setup and SMS callback migration.

@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { seedDemo } from '../scripts/seed-demo.js';
+import { DEMO_LISTINGS } from '../src/demo-data.js';
+import { categories } from '../src/i18n.js';
 import { migrate } from '../scripts/migrate.js';
 import { createPool, transaction } from '../src/db.js';
 import { callback } from '../src/callback.js';
 import { createApp } from '../src/app.js';
-import { RequestService, Unavailable } from '../src/services.js';
+import { RequestService, CatalogService, Unavailable } from '../src/services.js';
 
 test('MySQL: callback retries, requests, privacy, capacity, stock and transactional SMS', {skip:!process.env.TEST_DATABASE_URL},async()=>{
   const schema='test_'+randomUUID().replaceAll('-','');
@@ -85,5 +88,27 @@ test('MySQL: callback retries, requests, privacy, capacity, stock and transactio
     const before=(await pool.query('SELECT * FROM sms_outbox')).rowCount;
     await assert.rejects(transaction(pool,async db=>{await new RequestService(db).create({listingId:product.id,phone,lang:'en',quantity:1,key:randomUUID()});throw new Error('rollback');}));
     assert.equal((await pool.query('SELECT * FROM sms_outbox')).rowCount,before);
+    // The hardcoded fixtures populate all menus, remain idempotent and produce fixed SMS content.
+    await seedDemo(pool);await seedDemo(pool);
+    assert.equal((await pool.query("SELECT * FROM listings WHERE code LIKE 'DEMO-%'")).rowCount,DEMO_LISTINGS.length);
+    const catalog=new CatalogService(pool);
+    for(const [kind,items] of Object.entries(categories)) for(const [category] of items) {
+      assert.ok((await catalog.list(kind,category)).length>0,kind+':'+category);
+    }
+    sid=randomUUID();text='';await step();await step('1');await step('1');await step('4');
+    assert.match(await step('DEMO-FOOD1'),/Demo Street Food Walk/);
+    assert.match(await step('2'),/^END SMS details queued/);
+    const details=(await pool.query('SELECT message FROM sms_outbox ORDER BY id DESC LIMIT 1')).rows[0];
+    assert.equal(details.message,DEMO_LISTINGS[0].sms.en);
+    const demoPlace=(await pool.query("SELECT * FROM listings WHERE code='DEMO-HOTEL1'")).rows[0];
+    assert.equal(demoPlace.contact_phone,null);
+    const enquiry=await create({listingId:demoPlace.id});
+    assert.equal(enquiry.status,'pending');
+    const confirmation=(await pool.query('SELECT message FROM sms_outbox ORDER BY id DESC LIMIT 1')).rows[0];
+    assert.match(confirmation.message,/DEMO: Your service enquiry is pending/);
+    assert.ok(confirmation.message.includes(enquiry.reference));
+    sid=randomUUID();text='';await step();await step('2');await step('1');await step('4');
+    await step('DEMO-FOOD1');assert.match(await step('2'),/^END/);
+    assert.equal((await pool.query('SELECT message FROM sms_outbox ORDER BY id DESC LIMIT 1')).rows[0].message,DEMO_LISTINGS[0].sms.sw);
   } finally {if(server) await new Promise(resolve=>server.close(resolve));await pool.end();await admin.query(`DROP DATABASE ${schema}`);await admin.end();}
 });
