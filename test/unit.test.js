@@ -24,8 +24,20 @@ test('language switching, invalid choices and Back preserve language',async()=>{
   ({state:s}=await advance(s,'1',{}));
   assert.equal(s.screen,'categories');
   const invalid=await advance(s,'99',{}); assert.equal(invalid.state.screen,'categories');
-  ({state:s,response}=await advance(s,'0',{})); assert.equal(s.screen,'main'); assert.match(response,/Maombi yangu/);
+  ({state:s,response}=await advance(s,'0',{})); assert.equal(s.screen,'main'); assert.match(response,/Oda na nafasi zangu/);
   ({state:s}=await advance(s,'6',{})); assert.equal(s.screen,'language');
+});
+test('orders and bookings history identifies request type, status, listing and quantity',async()=>{
+  const rows=[
+    {request_type:'tour',reference:'PF-BOOKING',status:'accepted',name:'City walk',quantity:1},
+    {request_type:'product',reference:'PF-ORDER',status:'pending',name:'Team jersey',quantity:2}
+  ];
+  const response=await render({screen:'requests',lang:'en'}, {recent:async()=>rows}, '+255712345678');
+  assert.match(response,/Booking PF-BOOKING: accepted\nCity walk x1/);
+  assert.match(response,/Order PF-ORDER: pending\nTeam jersey x2/);
+  const sw=await render({screen:'requests',lang:'sw'}, {recent:async()=>rows}, '+255712345678');
+  assert.match(sw,/Nafasi PF-BOOKING: imekubaliwa/);
+  assert.match(sw,/Oda PF-ORDER: inasubiri/);
 });
 test('self-guided details, quantity and confirmation never claim payment or group acceptance',async()=>{
   const listing={id:1,kind:'tour',name:'Walk',location:'Dar',tour_type:'self_guided',price_minor:'10000',currency:'TZS'};

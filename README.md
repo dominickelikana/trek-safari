@@ -1,6 +1,6 @@
 # Trek Safari USSD + Africa's Talking sandbox SMS
 
-Backend only: Express, MySQL and Africa's Talking SMS over HTTPS. The workspace was empty; there were no existing models or frontend to integrate. English and Kiswahili menus support tours, places, products, AFCON information and caller-specific request history.
+Backend only: Express, MySQL and Africa's Talking SMS over HTTPS. The workspace was empty; there were no existing models or frontend to integrate. English and Kiswahili menus support tours, places, products, AFCON information and caller-specific order and booking history, including each request's type, status, listing and quantity.
 
 ## Start locally
 
