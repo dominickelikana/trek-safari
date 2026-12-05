@@ -2,6 +2,7 @@ import { categories, clean, money, t } from './i18n.js';
 import { PAGE_SIZE, Unavailable } from './services.js';
 import { demoListing, supportsDemoPayment } from './demo-data.js';
 import { normalizePhone } from './phone.js';
+import { attractions } from './attractions.js';
 const con = text => `CON ${text}`;
 const end = text => `END ${text}`;
 function go(s, next) {
@@ -22,7 +23,19 @@ export async function render(s, catalog, phone) {
   const back = backLabel(s);
   switch(s.screen) {
     case 'language': return con('Trek Safari\n1. English\n2. Kiswahili');
-    case 'main': return con(t(s,'1. Fan Tours\n2. Places and services\n3. Local products\n4. AFCON information\n5. My requests\n6. Change language','1. Ziara za mashabiki\n2. Maeneo na huduma\n3. Bidhaa za ndani\n4. Taarifa za AFCON\n5. Maombi yangu\n6. Badili lugha'));
+    case 'main': return con(t(s,'1. Fan Tours\n2. Places and services\n3. Local products\n4. AFCON information\n5. My requests\n6. Change language\n7. Attractions','1. Ziara za mashabiki\n2. Maeneo na huduma\n3. Bidhaa za ndani\n4. Taarifa za AFCON\n5. Maombi yangu\n6. Badili lugha\n7. Vivutio'));
+    case 'attractions':
+      return con(t(s,'1. Well-known attractions\n2. Lesser-known attractions','1. Vivutio maarufu\n2. Vivutio visivyojulikana sana')+'\n'+back);
+    case 'attraction-list': {
+      const places=Object.entries(attractions).filter(([, place])=>place.group===s.group);
+      s.options=places.map(([id])=>id);
+      return con([...places.map(([, place],i)=>`${i+1}. ${place.name}`),back].join('\n'));
+    }
+    case 'attraction-detail': {
+      const place=attractions[s.attractionId];
+      if(!place) throw new Unavailable();
+      return con([place.name,place.location,t(s,place.en,place.sw),t(s,'1. Details by SMS','1. Maelezo kwa SMS'),back].join('\n'));
+    }
     case 'categories': return con([...categories[s.kind].map((r,i)=>`${i+1}. ${r[s.lang==='sw'?2:1]}`), ...(s.kind==='tour' ? [t(s,'3. Browse by location','3. Tafuta kwa eneo'),t(s,'4. Enter tour code','4. Weka msimbo wa ziara')] : []),back].join('\n'));
     case 'filter': return con(t(s,'1. All locations\n2. Select location','1. Maeneo yote\n2. Chagua eneo')+'\n'+back);
     case 'locations': {
@@ -74,6 +87,21 @@ export async function advance(s, input, { catalog, requests, phone, key }) {
       if(input==='4') next=go(s,{screen:'afcon'});
       if(input==='5') next=go(s,{screen:'requests',page:0});
       if(input==='6') next={screen:'language',lang:s.lang};
+      if(input==='7') next=go(s,{screen:'attractions'});
+      break;
+    case 'attractions':
+      if(['1','2'].includes(input)) next=go(s,{screen:'attraction-list',group:input==='1'?'popular':'lesserKnown'});
+      break;
+    case 'attraction-list':
+      if(/^[1-8]$/.test(input) && s.options?.[choose-1]) next=go(s,{screen:'attraction-detail',attractionId:s.options[choose-1]});
+      break;
+    case 'attraction-detail':
+      if(input==='1') {
+        const place=attractions[s.attractionId];
+        if(!place) throw new Unavailable();
+        await requests.enqueue(`attraction:${key}`,phone,`${place.name}, ${place.location}. ${t(s,place.en,place.sw)} ${t(s,place.smsEn,place.smsSw)} ${place.source}`);
+        return {state:s,response:end(t(s,'SMS details queued.','Maelezo yatafika kwa SMS.'))};
+      }
       break;
     case 'categories': {
       const category=categories[s.kind][choose-1];
