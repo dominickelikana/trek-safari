@@ -4,8 +4,9 @@ import { demoListing, supportsDemoPayment } from './demo-data.js';
 import { normalizePhone } from './phone.js';
 import { attractions } from './attractions.js';
 import { sampleMatches } from './matches.js';
-const con = text => `CON ${text}`;
-const end = text => `END ${text}`;
+const publicText = text => String(text).replace(/\bdemo\b/gi, 'Sample');
+const con = text => `CON ${publicText(text)}`;
+const end = text => `END ${publicText(text)}`;
 function go(s, next) {
   const { stack = [], ...parent } = s;
   return { lang: s.lang, ...next, stack: [...stack, parent] };
@@ -66,7 +67,7 @@ export async function render(s, catalog, phone) {
       const l=await catalog.get(s.id); if(!l) return end(t(s,'Listing unavailable. Please dial again.','Haipatikani. Tafadhali piga tena.'));
       s.kind=l.kind; s.contact=!!normalizePhone(l.contact_phone) || !!demoListing(l);
       s.quote={price:l.price_minor,currency:l.currency,starts:l.starts_at ? new Date(l.starts_at).toISOString():null};
-      return con(facts(s,l)+'\n'+(l.kind==='tour' ? (l.tour_type==='self_guided'?t(s,'1. Register interest / access','1. Omba ufikiaji'):t(s,'1. Request to join','1. Omba kushiriki')) : l.kind==='product'?t(s,'1. Order enquiry','1. Ulizia bidhaa'):s.contact?(demoListing(l)?t(s,'1. Demo service enquiry','1. Ombi la huduma ya mfano'):t(s,'1. Contact enquiry','1. Omba mawasiliano')):'')+(l.kind==='tour'||s.contact?'\n'+t(s,'2. Details by SMS','2. Maelezo kwa SMS'):'')+'\n'+back);
+      return con(facts(s,l)+'\n'+(l.kind==='tour' ? (l.tour_type==='self_guided'?t(s,'1. Register interest / access','1. Omba ufikiaji'):t(s,'1. Request to join','1. Omba kushiriki')) : l.kind==='product'?t(s,'1. Order enquiry','1. Ulizia bidhaa'):s.contact?t(s,'1. Service enquiry','1. Omba huduma'):t(s,'1. Contact enquiry','1. Omba mawasiliano'))+(l.kind==='tour'||s.contact?'\n'+t(s,'2. Details by SMS','2. Maelezo kwa SMS'):'')+'\n'+back);
     }
     case 'quantity': return con(t(s,'Enter quantity (1-999):','Weka idadi (1-999):')+'\n'+back);
     case 'confirm': {
